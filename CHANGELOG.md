@@ -2,7 +2,7 @@
 
 All notable changes to EasyViewerPDF are documented here.
 
-## Unreleased
+## 1.1.0 — 2026-12-28
 
 - Clarified the license: the project is now consistently MIT everywhere
   (LICENSE, package metadata, README, and the in-app footer previously

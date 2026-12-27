@@ -15,6 +15,10 @@ All notable changes to EasyViewerPDF are documented here.
   used in filesystem paths.
 - Toasts are announced to screen readers, and context menus support arrow-key
   navigation.
+- Updated Electron from 33 to 45, and electron-builder from 25 to 26, for the
+  security fixes since then.
+- Turned on Chromium's sandbox for the window, so the code that reads a PDF no
+  longer runs with full access to the computer.
 - Added unit tests (`npm test`), a syntax check (`npm run lint`), and GitHub
   Actions workflows for CI and tagged releases.
 - Installer builds are no longer tracked in git; download them from GitHub

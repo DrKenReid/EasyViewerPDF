@@ -11,6 +11,7 @@ const {
   normalisePdfPaths,
   sanitizeTagIds,
   sanitizeMetadataPatch,
+  convertCategories,
 } = require('../lib/metadata');
 
 const UUID = '123e4567-e89b-12d3-a456-426614174000';
@@ -95,4 +96,48 @@ test('sanitizeMetadataPatch drops empty names and wrong types', () => {
 
 test('SECTION_SORTS covers the three supported modes', () => {
   assert.deepEqual(SECTION_SORTS, ['manual', 'recent', 'alpha']);
+});
+
+function idMaker() {
+  let n = 0;
+  return () => `new-${++n}`;
+}
+
+test('convertCategories turns 1.0.x categories into shared tags', () => {
+  // `tags: []` is what readView adds to a view that never had tags.
+  const views = [
+    { id: 'a', category: 'Taxes', tags: [] },
+    { id: 'b', category: ' taxes ' },
+    { id: 'c', category: '', tags: [] },
+    { id: 'd', tags: [] },
+    { id: 'e', category: 'Reading', tags: [] },
+  ];
+  const tags = [];
+  const changed = convertCategories(views, tags, idMaker());
+
+  assert.deepEqual(changed.map((v) => v.id), ['a', 'b', 'e']);
+  assert.deepEqual(tags, [
+    { id: 'new-1', name: 'Taxes', color: '', order: 0 },
+    { id: 'new-2', name: 'Reading', color: '', order: 1 },
+  ]);
+  assert.deepEqual(views[0], { id: 'a', tags: ['new-1'] });
+  assert.deepEqual(views[1], { id: 'b', tags: ['new-1'] });
+  assert.deepEqual(views[4], { id: 'e', tags: ['new-2'] });
+
+  assert.deepEqual(convertCategories(views, tags, idMaker()), [], 'a second run changes nothing');
+  assert.equal(tags.length, 2);
+});
+
+test('convertCategories reuses existing tags and leaves tagged views alone', () => {
+  const tags = [{ id: 't1', name: 'taxes', color: '#fff', order: 0 }];
+  const views = [
+    { id: 'a', category: 'Taxes', tags: [] },
+    { id: 'b', category: 'Reading', tags: ['t1'] },
+  ];
+  const changed = convertCategories(views, tags, idMaker());
+
+  assert.deepEqual(changed.map((v) => v.id), ['a']);
+  assert.deepEqual(views[0].tags, ['t1']);
+  assert.deepEqual(views[1], { id: 'b', category: 'Reading', tags: ['t1'] });
+  assert.equal(tags.length, 1);
 });

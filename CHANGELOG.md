@@ -4,6 +4,8 @@ All notable changes to EasyViewerPDF are documented here.
 
 ## 1.1.0 — 2026-12-28
 
+- Fixed categories from 1.0.1 not becoming tags after an upgrade. Libraries
+  that already lost their categories get them back as tags.
 - Clarified the license: the project is now consistently MIT everywhere
   (LICENSE, package metadata, README, and the in-app footer previously
   disagreed).

@@ -11,6 +11,7 @@ const {
   normalisePdfPaths,
   sanitizeTagIds,
   sanitizeMetadataPatch,
+  convertCategories,
 } = require('./lib/metadata');
 
 // Allow tests and screenshot tooling to point the app at a throwaway profile.
@@ -34,9 +35,17 @@ function configPath() {
 
 const DEFAULT_CONFIG = { version: 1, sectionSort: 'manual', tags: [] };
 
+// The conversion runs once per launch; calls made meanwhile wait for the same
+// run, so they cannot create the same tag twice.
+let migration = null;
+
 async function ensureLibrary() {
   await fs.mkdir(libraryDir(), { recursive: true });
-  await migrateLibrary();
+  migration ??= migrateLibrary().catch((err) => {
+    migration = null;
+    throw err;
+  });
+  await migration;
 }
 
 async function readConfig() {
@@ -61,46 +70,25 @@ async function writeConfig(config) {
   return payload;
 }
 
-// One-time conversion of the legacy single-`category` model into the tag
-// registry. Idempotent: it bails out as soon as a config file exists.
+// Convert the single `category` of 1.0.x views into tags. The tags are saved
+// before the views, so a run that is cut short can simply be repeated.
 async function migrateLibrary() {
-  try {
-    await fs.access(configPath());
-    return; // Already migrated.
-  } catch {
-    // No config yet — fall through and build one.
-  }
-
   const entries = await fs.readdir(libraryDir(), { withFileTypes: true });
-  const config = { version: 1, sectionSort: 'manual', tags: [] };
-  const byName = new Map();
-
-  const ensureTagByName = (name) => {
-    const key = name.toLowerCase();
-    if (byName.has(key)) return byName.get(key);
-    const tag = { id: crypto.randomUUID(), name, color: '', order: config.tags.length };
-    config.tags.push(tag);
-    byName.set(key, tag);
-    return tag;
-  };
-
+  const views = [];
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    let meta;
     try {
-      meta = await readView(entry.name);
+      views.push(await readView(entry.name));
     } catch {
-      continue;
+      // Skip folders without a valid view.json.
     }
-    if (Array.isArray(meta.tags)) continue; // Already tag-shaped.
-
-    const category = typeof meta.category === 'string' ? meta.category.trim() : '';
-    meta.tags = category ? [ensureTagByName(category).id] : [];
-    delete meta.category;
-    await writeView(meta);
   }
 
+  const config = await readConfig();
+  const changed = convertCategories(views, config.tags, () => crypto.randomUUID());
+  if (changed.length === 0) return;
   await writeConfig(config);
+  for (const meta of changed) await writeView(meta);
 }
 
 async function readView(id) {
@@ -394,7 +382,10 @@ async function deleteView(id) {
 function registerIpc() {
   ipcMain.handle('views:list', () => listViews());
   ipcMain.handle('views:create-many', (_e, options) => createViews(options));
-  ipcMain.handle('library:config', () => readConfig());
+  ipcMain.handle('library:config', async () => {
+    await ensureLibrary(); // The window asks for this and the views together.
+    return readConfig();
+  });
   ipcMain.handle('tags:create', (_e, def) => createTag(def));
   ipcMain.handle('tags:update', (_e, id, def) => updateTag(id, def));
   ipcMain.handle('tags:delete', (_e, id) => deleteTag(id));
